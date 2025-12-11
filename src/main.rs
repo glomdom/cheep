@@ -53,6 +53,9 @@ fn main() -> anyhow::Result<()> {
 
     rl.set_target_fps(60);
 
+    let audio = RaylibAudio::init_audio_device()?;
+    let beep = audio.new_sound("res/beep.wav")?;
+
     let cycles_per_frame = 10; // ( cycles * frames ) cycles per frame
 
     let mut memory: [u8; 4096] = [0; 4096];
@@ -240,6 +243,12 @@ fn main() -> anyhow::Result<()> {
 
         if sound_timer > 0 {
             sound_timer -= 1;
+        }
+
+        if sound_timer > 0 {
+            beep.play();
+        } else {
+            beep.stop();
         }
 
         {
