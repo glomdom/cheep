@@ -1,5 +1,6 @@
 use raylib::prelude::*;
 use std::{
+    collections::VecDeque,
     env,
     fs::File,
     io::{BufReader, Read},
@@ -36,6 +37,25 @@ const FONT_SET: [u8; 80] = [
     0xF0, 0x80, 0xF0, 0x80, 0x80, // F
 ];
 
+const KEY_MAP: [KeyboardKey; 16] = [
+    KeyboardKey::KEY_X,     // 0
+    KeyboardKey::KEY_ONE,   // 1
+    KeyboardKey::KEY_TWO,   // 2
+    KeyboardKey::KEY_THREE, // 3
+    KeyboardKey::KEY_Q,     // 4
+    KeyboardKey::KEY_W,     // 5
+    KeyboardKey::KEY_E,     // 6
+    KeyboardKey::KEY_A,     // 7
+    KeyboardKey::KEY_S,     // 8
+    KeyboardKey::KEY_D,     // 9
+    KeyboardKey::KEY_Z,     // A
+    KeyboardKey::KEY_C,     // B
+    KeyboardKey::KEY_FOUR,  // C
+    KeyboardKey::KEY_R,     // D
+    KeyboardKey::KEY_F,     // E
+    KeyboardKey::KEY_V,     // F
+];
+
 fn main() -> anyhow::Result<()> {
     let args = env::args().collect::<Vec<_>>();
     if args.len() < 2 {
@@ -56,10 +76,12 @@ fn main() -> anyhow::Result<()> {
     let audio = RaylibAudio::init_audio_device()?;
     let beep = audio.new_sound("res/beep.wav")?;
 
-    let cycles_per_frame = 10; // ( cycles * frames ) cycles per frame
+    let cycles_per_frame = 20; // ( cycles * frames ) cycles per frame
 
     let mut memory: [u8; 4096] = [0; 4096];
+    let mut vram: [bool; SCREEN_PIXEL_COUNT] = [false; SCREEN_PIXEL_COUNT];
     let mut registers: [u8; 16] = [0; 16];
+    let mut keypad: [bool; 16] = [false; 16];
     let mut address_register: u16 = 0x0000;
     let mut pc = 0x200;
     let mut has_jumped;
@@ -67,12 +89,12 @@ fn main() -> anyhow::Result<()> {
     let mut sound_timer: u8 = 0;
     let mut delay_timer: u8 = 0;
 
+    let mut stack: Vec<u16> = vec![];
+
     // font size is 80, 0x050(80) + 0x050(80) = 0x0A0(160)
     memory[0x050..0x0A0].copy_from_slice(&FONT_SET);
 
     println!("INFO: CHEEP: Loaded font to memory successfully");
-
-    let mut vram: [bool; SCREEN_PIXEL_COUNT] = [false; SCREEN_PIXEL_COUNT];
 
     let mut program = Vec::new();
     buf_reader.read_to_end(&mut program)?;
@@ -81,15 +103,69 @@ fn main() -> anyhow::Result<()> {
     println!("INFO: CHEEP: Loaded program to memory successfully");
 
     while !rl.window_should_close() {
+        for i in 0..16 {
+            keypad[i] = rl.is_key_down(KEY_MAP[i]);
+        }
+
         for _ in 0..cycles_per_frame {
             let opcode = ((memory[pc] as u16) << 8) | memory[pc + 1] as u16;
             has_jumped = false;
 
             match opcode & 0xF000 {
+                0x0000 => {
+                    let inner = opcode & 0x00FF;
+
+                    match inner {
+                        0x00E0 => {
+                            vram = [false; SCREEN_PIXEL_COUNT];
+                        }
+
+                        0x00EE => match stack.pop() {
+                            Some(return_addr) => {
+                                pc = return_addr as usize;
+                                has_jumped = true;
+                            }
+
+                            None => panic!("Stack underflow: specific return address not found"),
+                        },
+
+                        _ => panic!(
+                            "unknown inner `0x{:04X}` for opcode `0x{:04X}`",
+                            inner, opcode
+                        ),
+                    }
+                }
+
                 0x1000 => {
                     let jmp_addr = opcode & 0x0FFF;
                     pc = jmp_addr as usize;
                     has_jumped = true;
+                }
+
+                0x2000 => {
+                    let start_addr = opcode & 0x0FFF;
+
+                    stack.push((pc + 2) as u16);
+                    pc = start_addr as usize;
+                    has_jumped = true;
+                }
+
+                0x3000 => {
+                    let x = ((opcode & 0x0F00) >> 8) as usize;
+                    let nn = (opcode & 0x00FF) as u8;
+
+                    if registers[x] == nn {
+                        pc += 2;
+                    }
+                }
+
+                0x5000 => {
+                    let x = ((opcode & 0x0F00) >> 8) as usize;
+                    let y = ((opcode & 0x00F0) >> 4) as usize;
+
+                    if registers[x] == registers[y] {
+                        pc += 2;
+                    }
                 }
 
                 0x6000 => {
@@ -164,35 +240,58 @@ fn main() -> anyhow::Result<()> {
                     }
                 }
 
-                0xF000 => {
+                0xE000 => {
                     let inner = opcode & 0x00FF;
+                    let x = ((opcode & 0x0F00) >> 8) as usize;
+                    let key_index = registers[x] as usize;
 
                     match inner {
+                        0x009E => {
+                            if keypad[key_index] {
+                                pc += 2;
+                            }
+                        }
+
+                        0x00A1 => {
+                            if !keypad[key_index] {
+                                pc += 2;
+                            }
+                        }
+
+                        _ => panic!(
+                            "unknown inner `0x{:04X}` for opcode `0x{:04X}`",
+                            inner, opcode
+                        ),
+                    }
+                }
+
+                0xF000 => {
+                    let inner = opcode & 0x00FF;
+                    let x = ((opcode & 0x0F00) >> 8) as usize;
+
+                    match inner {
+                        0x0007 => {
+                            registers[x] = delay_timer;
+                        }
+
                         0x000A => {
                             println!("Waiting for keypress")
                         }
 
                         0x0015 => {
-                            let reg = ((opcode & 0x0F00) >> 8) as usize;
-
-                            delay_timer = registers[reg];
+                            delay_timer = registers[x];
                         }
 
                         0x0018 => {
-                            let reg = ((opcode & 0x0F00) >> 8) as usize;
-
-                            sound_timer = registers[reg];
+                            sound_timer = registers[x];
                         }
 
                         0x001E => {
-                            let reg = ((opcode & 0x0F00) >> 8) as usize;
-
-                            address_register += registers[reg] as u16;
+                            address_register += registers[x] as u16;
                         }
 
                         0x0029 => {
-                            let reg = ((opcode & 0x0F00) >> 8) as usize;
-                            let digit = registers[reg];
+                            let digit = registers[x];
 
                             address_register = 0x050 + (digit as u16 * 5);
                         }
@@ -206,21 +305,6 @@ fn main() -> anyhow::Result<()> {
                             }
 
                             address_register += upper_range + 1;
-                        }
-
-                        _ => panic!(
-                            "unknown inner `0x{:04X}` for opcode `0x{:04X}`",
-                            inner, opcode
-                        ),
-                    }
-                }
-
-                0x0000 => {
-                    let inner = opcode & 0x00FF;
-
-                    match inner {
-                        0x00E0 => {
-                            vram = [false; SCREEN_PIXEL_COUNT];
                         }
 
                         _ => panic!(
@@ -247,14 +331,19 @@ fn main() -> anyhow::Result<()> {
         }
 
         if sound_timer > 0 {
-            beep.play();
+            if !beep.is_playing() {
+                beep.play();
+            }
         } else {
-            beep.stop();
+            if beep.is_playing() {
+                beep.stop();
+            }
         }
 
         {
             let mut d = rl.begin_drawing(&thread);
             d.clear_background(Color::BLACK);
+            d.draw_fps(10, 10);
 
             for y in 0..SCREEN_HEIGHT {
                 for x in 0..SCREEN_WIDTH {
