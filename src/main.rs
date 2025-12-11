@@ -255,6 +255,13 @@ fn main() -> anyhow::Result<()> {
                     address_register = addr;
                 }
 
+                0xB000 => {
+                    let x = ((opcode >> 8) & 0x0F) as usize;
+
+                    let addr = (opcode & 0x0FFF) + registers[x] as u16;
+                    pc = addr as usize;
+                }
+
                 0xD000 => {
                     let x_reg = ((opcode & 0x0F00) >> 8) as usize;
                     let y_reg = ((opcode & 0x00F0) >> 4) as usize;
@@ -325,7 +332,21 @@ fn main() -> anyhow::Result<()> {
                         }
 
                         0x000A => {
-                            println!("Waiting for keypress")
+                            let x_reg = ((opcode & 0x0F00) >> 8) as usize;
+                            let mut key_pressed = false;
+
+                            for i in 0..16 {
+                                if keypad[i] {
+                                    registers[x_reg] = i as u8;
+                                    key_pressed = true;
+
+                                    break;
+                                }
+                            }
+
+                            if !key_pressed {
+                                pc -= 2;
+                            }
                         }
 
                         0x0015 => {
