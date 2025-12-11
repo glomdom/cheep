@@ -160,6 +160,15 @@ fn main() -> anyhow::Result<()> {
                     }
                 }
 
+                0x4000 => {
+                    let x = ((opcode & 0x0F00) >> 8) as usize;
+                    let nn = (opcode & 0x00FF) as u8;
+
+                    if registers[x] != nn {
+                        pc += 2;
+                    }
+                }
+
                 0x5000 => {
                     let x = ((opcode & 0x0F00) >> 8) as usize;
                     let y = ((opcode & 0x00F0) >> 4) as usize;
