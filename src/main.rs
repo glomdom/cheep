@@ -1,3 +1,4 @@
+use rand::Rng;
 use raylib::prelude::*;
 use std::{
     env,
@@ -260,6 +261,14 @@ fn main() -> anyhow::Result<()> {
 
                     let addr = (opcode & 0x0FFF) + registers[x] as u16;
                     pc = addr as usize;
+                }
+
+                0xC000 => {
+                    let x_reg = ((opcode & 0x0F00) >> 8) as usize;
+                    let mask = (opcode & 0x00FF) as u8;
+                    let random_byte: u8 = rand::rng().random();
+
+                    registers[x_reg] = random_byte & mask;
                 }
 
                 0xD000 => {
