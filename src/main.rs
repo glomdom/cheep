@@ -210,6 +210,15 @@ fn main() -> anyhow::Result<()> {
                     }
                 }
 
+                0x9000 => {
+                    let x = ((opcode & 0x0F00) >> 8) as usize;
+                    let y = ((opcode & 0x00F0) >> 4) as usize;
+
+                    if registers[x] != registers[y] {
+                        pc += 2;
+                    }
+                }
+
                 0xA000 => {
                     let addr = opcode & 0x0FFF;
                     address_register = addr;
