@@ -1,6 +1,5 @@
 use raylib::prelude::*;
 use std::{
-    collections::VecDeque,
     env,
     fs::File,
     io::{BufReader, Read},
