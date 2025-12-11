@@ -67,6 +67,7 @@ fn main() -> anyhow::Result<()> {
     let mut sound_timer: u8 = 0;
     let mut delay_timer: u8 = 0;
 
+    // font size is 80, 0x050(80) + 0x050(80) = 0x0A0(160)
     memory[0x050..0x0A0].copy_from_slice(&FONT_SET);
 
     println!("INFO: CHEEP: Loaded font to memory successfully");
