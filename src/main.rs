@@ -193,14 +193,45 @@ fn main() -> anyhow::Result<()> {
                 }
 
                 0x8000 => {
-                    let inner = opcode & 0x00FF;
+                    let inner = opcode & 0x000F;
+                    let x = ((opcode & 0x0F00) >> 8) as usize;
+                    let y = ((opcode & 0x00F0) >> 4) as usize;
 
                     match inner {
-                        0x0000 => {
-                            let src_reg = (opcode & 0x00F0) >> 4;
-                            let dest_reg = (opcode & 0x0F00) >> 8;
+                        0x0 => {
+                            registers[x] = registers[y];
+                        }
 
-                            registers[dest_reg as usize] = registers[src_reg as usize];
+                        0x1 => {
+                            registers[x] |= registers[y];
+                        }
+
+                        0x2 => {
+                            registers[x] &= registers[y];
+                        }
+
+                        0x3 => {
+                            registers[x] ^= registers[y];
+                        }
+
+                        0x4 => {
+                            registers[x] += registers[y];
+                        }
+
+                        0x5 => {
+                            registers[x] -= registers[y];
+                        }
+
+                        0x6 => {
+                            registers[x] = registers[y] >> 1;
+                        }
+
+                        0x7 => {
+                            registers[x] = registers[y] - registers[x];
+                        }
+
+                        0xE => {
+                            registers[x] = registers[y] << 1;
                         }
 
                         _ => panic!(
@@ -315,6 +346,27 @@ fn main() -> anyhow::Result<()> {
                             address_register = 0x050 + (digit as u16 * 5);
                         }
 
+                        0x0033 => {
+                            let x_reg = ((opcode & 0x0F00) >> 8) as usize;
+                            let value = registers[x_reg];
+                            let i = address_register as usize;
+
+                            memory[i] = value / 100;
+                            memory[i + 1] = (value / 10) % 10;
+                            memory[i + 2] = value % 10;
+                        }
+
+                        0x0055 => {
+                            let upper_range = (opcode & 0x0F00) >> 8;
+
+                            for reg_idx in 0..=upper_range {
+                                memory[(address_register + reg_idx) as usize] =
+                                    registers[reg_idx as usize];
+                            }
+
+                            address_register += upper_range + 1;
+                        }
+
                         0x0065 => {
                             let upper_range = (opcode & 0x0F00) >> 8;
 
@@ -362,7 +414,11 @@ fn main() -> anyhow::Result<()> {
         {
             let mut d = rl.begin_drawing(&thread);
             d.clear_background(Color::BLACK);
-            d.draw_fps(10, 10);
+
+            #[cfg(debug_assertions)]
+            {
+                d.draw_fps(10, 10);
+            }
 
             for y in 0..SCREEN_HEIGHT {
                 for x in 0..SCREEN_WIDTH {
