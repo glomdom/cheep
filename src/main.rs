@@ -73,6 +73,8 @@ fn main() -> anyhow::Result<()> {
     rl.set_target_fps(60);
 
     let audio = RaylibAudio::init_audio_device()?;
+
+    // TODO: procedurally generate this instead of loading it
     let beep = audio.new_sound("res/beep.wav")?;
 
     let cycles_per_frame = 20; // ( cycles * frames ) cycles per frame
