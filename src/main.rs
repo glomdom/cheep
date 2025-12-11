@@ -78,7 +78,7 @@ fn main() -> anyhow::Result<()> {
     // TODO: procedurally generate this instead of loading it
     let beep = audio.new_sound("res/beep.wav")?;
 
-    let cycles_per_frame = 20; // ( cycles * frames ) cycles per frame
+    let cycles_per_frame = 10; // ( cycles * frames ) cycles per frame
 
     let mut memory: [u8; 4096] = [0; 4096];
     let mut vram: [bool; SCREEN_PIXEL_COUNT] = [false; SCREEN_PIXEL_COUNT];
@@ -199,46 +199,41 @@ fn main() -> anyhow::Result<()> {
                     let y = ((opcode & 0x00F0) >> 4) as usize;
 
                     match inner {
-                        0x0 => {
-                            registers[x] = registers[y];
-                        }
-
-                        0x1 => {
-                            registers[x] |= registers[y];
-                        }
-
-                        0x2 => {
-                            registers[x] &= registers[y];
-                        }
-
-                        0x3 => {
-                            registers[x] ^= registers[y];
-                        }
-
+                        0x0 => registers[x] = registers[y],
+                        0x1 => registers[x] |= registers[y],
+                        0x2 => registers[x] &= registers[y],
+                        0x3 => registers[x] ^= registers[y],
                         0x4 => {
-                            registers[x] += registers[y];
+                            let (res, overflow) = registers[x].overflowing_add(registers[y]);
+                            registers[x] = res;
+                            registers[0xF] = if overflow { 1 } else { 0 };
                         }
 
                         0x5 => {
-                            registers[x] -= registers[y];
+                            let not_borrow = registers[x] >= registers[y];
+                            registers[x] = registers[x].wrapping_sub(registers[y]);
+                            registers[0xF] = if not_borrow { 1 } else { 0 };
                         }
 
                         0x6 => {
-                            registers[x] = registers[y] >> 1;
+                            let lsb = registers[x] & 1;
+                            registers[x] >>= 1;
+                            registers[0xF] = lsb;
                         }
 
                         0x7 => {
-                            registers[x] = registers[y] - registers[x];
+                            let not_borrow = registers[y] >= registers[x];
+                            registers[x] = registers[y].wrapping_sub(registers[x]);
+                            registers[0xF] = if not_borrow { 1 } else { 0 };
                         }
 
                         0xE => {
-                            registers[x] = registers[y] << 1;
+                            let msb = (registers[x] >> 7) & 1;
+                            registers[x] <<= 1;
+                            registers[0xF] = msb;
                         }
 
-                        _ => panic!(
-                            "unknown inner `0x{:04X}` for opcode `0x{:04X}`",
-                            inner, opcode
-                        ),
+                        _ => panic!("Unknown 8xyN opcode"),
                     }
                 }
 
